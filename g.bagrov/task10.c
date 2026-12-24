@@ -1,55 +1,49 @@
 #define _POSIX_C_SOURCE 200809L
-
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 int main(int argc, char *argv[])
 {
+    pid_t pid;
+    int status;
+
     if (argc < 2) {
-        fprintf(stderr, "Usage: %s COMMAND [ARG ...]\n", argv[0]);
+        fprintf(stderr, "Usage: %s command [argument ...]\n", argv[0]);
         return EXIT_FAILURE;
     }
-
-    pid_t child = fork();
-    if (child == -1) {
+    fflush(NULL);
+    pid = fork();
+    if (pid == -1) {
         perror("fork");
         return EXIT_FAILURE;
     }
-
-    if (child == 0) {
-        /* argv[1] becomes argv[0] of the command. */
+    if (pid == 0) {
+        int saved_errno;
         execvp(argv[1], &argv[1]);
-        int exec_errno = errno;
-        perror(argv[1]);
-        _exit(exec_errno == ENOENT ? 127 : 126);
+        saved_errno = errno;
+        perror("execvp");
+        _exit(saved_errno == ENOENT ? 127 : 126);
     }
-
-    int status;
-    pid_t result;
-    do {
-        result = waitpid(child, &status, 0);
-    } while (result == -1 && errno == EINTR);
-
-    if (result == -1) {
+    while (waitpid(pid, &status, 0) == -1) {
+        if (errno == EINTR)
+            continue;
         perror("waitpid");
         return EXIT_FAILURE;
     }
-
     if (WIFEXITED(status)) {
         int code = WEXITSTATUS(status);
         printf("Exit code: %d\n", code);
         return code;
     }
-
     if (WIFSIGNALED(status)) {
-        int signum = WTERMSIG(status);
-        printf("Terminated by signal %d (shell status: %d)\n",
-               signum, 128 + signum);
-        return 128 + signum;
+        int sig = WTERMSIG(status);
+        printf("Terminated by signal: %d\n", sig);
+        return 128 + sig;
     }
-
+    fprintf(stderr, "Unexpected child status\n");
     return EXIT_FAILURE;
 }
