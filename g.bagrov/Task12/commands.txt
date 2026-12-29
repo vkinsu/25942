@@ -1,0 +1,7 @@
+echo Hello Solaris
+echo first > shell_result.txt
+echo second >> shell_result.txt
+cat < shell_result.txt
+echo 'argument with spaces'
+sleep 1 > /dev/null & echo foreground
+exit 0
